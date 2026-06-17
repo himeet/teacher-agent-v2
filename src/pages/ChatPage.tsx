@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useApp } from '@/context/AppContext';
 import { Send, Loader2, Clock, BookOpen } from 'lucide-react';
 import { quickQuestions } from '@/data/mockData';
+import ChatMarkdown from '@/components/ChatMarkdown';
 
 export default function ChatPage() {
   const { chatMessages, isAiTyping, sendChatMessage } = useApp();
@@ -55,12 +56,12 @@ export default function ChatPage() {
               <img src="/images/instructor_shen.jpg" alt="AI" className="w-7 h-7 rounded-full object-cover self-start mr-2 shrink-0" />
             )}
             <div className={`max-w-[80%] ${msg.role === 'user' ? 'order-first' : ''}`}>
-              <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+              <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                 msg.role === 'user'
-                  ? 'bg-[#2D5AF5] text-white rounded-br-md'
-                  : 'bg-white text-gray-800 rounded-bl-md shadow-sm'
+                  ? 'bg-[#2D5AF5] text-white rounded-br-md whitespace-pre-wrap'
+                  : 'bg-white text-gray-800 rounded-bl-md shadow-sm whitespace-normal break-words'
               }`}>
-                {msg.content}
+                {msg.role === 'ai' ? <ChatMarkdown content={msg.content} /> : msg.content}
                 {msg.role === 'ai' && msg.id === streamingMessageId && (
                   <span className="inline-block w-1.5 h-4 bg-[#2D5AF5] ml-0.5 animate-pulse align-middle" />
                 )}
