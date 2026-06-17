@@ -6,36 +6,17 @@ import { quickQuestions } from '@/data/mockData';
 export default function ChatPage() {
   const { chatMessages, isAiTyping, sendChatMessage } = useApp();
   const [input, setInput] = useState('');
-  const [displayedTexts, setDisplayedTexts] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const latestMessage = chatMessages[chatMessages.length - 1];
+  const streamingMessageId = isAiTyping && latestMessage?.role === 'ai' ? latestMessage.id : null;
 
   // Auto scroll to bottom
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [chatMessages.length]);
-
-  // Typewriter effect for AI messages
-  useEffect(() => {
-    chatMessages.forEach(msg => {
-      if (msg.role === 'ai' && !displayedTexts[msg.id]) {
-        const fullText = msg.content;
-        let index = 0;
-        const interval = setInterval(() => {
-          index += 2;
-          if (index >= fullText.length) {
-            setDisplayedTexts(prev => ({ ...prev, [msg.id]: fullText }));
-            clearInterval(interval);
-          } else {
-            setDisplayedTexts(prev => ({ ...prev, [msg.id]: fullText.slice(0, index) }));
-          }
-        }, 12);
-        return () => clearInterval(interval);
-      }
-    });
-  }, [chatMessages]);
+  }, [chatMessages.length, latestMessage?.content]);
 
   const handleSend = () => {
     if (!input.trim() || isAiTyping) return;
@@ -79,12 +60,12 @@ export default function ChatPage() {
                   ? 'bg-[#2D5AF5] text-white rounded-br-md'
                   : 'bg-white text-gray-800 rounded-bl-md shadow-sm'
               }`}>
-                {msg.role === 'ai' ? (displayedTexts[msg.id] || '') : msg.content}
-                {msg.role === 'ai' && !displayedTexts[msg.id] && (
+                {msg.content}
+                {msg.role === 'ai' && msg.id === streamingMessageId && (
                   <span className="inline-block w-1.5 h-4 bg-[#2D5AF5] ml-0.5 animate-pulse align-middle" />
                 )}
               </div>
-              {msg.role === 'ai' && msg.metadata?.source && displayedTexts[msg.id] === msg.content && (
+              {msg.role === 'ai' && msg.metadata?.source && msg.id !== streamingMessageId && msg.content.trim() && (
                 <div className="flex items-center gap-1 mt-1.5 ml-1">
                   <BookOpen size={11} className="text-[#2D5AF5]" />
                   <span className="text-[10px] text-[#2D5AF5]">{msg.metadata.source}</span>
@@ -97,7 +78,7 @@ export default function ChatPage() {
           </div>
         ))}
 
-        {isAiTyping && (
+        {isAiTyping && !streamingMessageId && (
           <div className="flex justify-start">
             <img src="/images/instructor_shen.jpg" alt="AI" className="w-7 h-7 rounded-full object-cover self-start mr-2" />
             <div className="bg-white rounded-2xl rounded-bl-md px-4 py-3 shadow-sm">

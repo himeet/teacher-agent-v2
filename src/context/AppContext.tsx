@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import type { User, ChatMessage, CreditTransaction, Course } from '@/data/mockData';
 import { mockUser, initialChatMessages, creditTransactions as initialTransactions, courses as initialCourses, abilityScores } from '@/data/mockData';
+import { streamCozeChatAnswer } from '@/services/cozeChat';
 
 export type FrontTab = 'home' | 'chat' | 'learn' | 'me';
 export type FrontPage = FrontTab | 'generateCourse' | 'examCenter' | 'examDetail' | 'credits' | 'instructors' | 'drill' | 'courseDetail';
@@ -28,7 +29,7 @@ interface AppContextType extends AppState {
   goBack: () => void;
   setMode: (mode: AppMode) => void;
   setActiveTab: (tab: FrontTab) => void;
-  sendChatMessage: (content: string) => void;
+  sendChatMessage: (content: string) => Promise<void>;
   addCreditTransaction: (tx: CreditTransaction) => void;
   updateUser: (updates: Partial<User>) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -100,44 +101,89 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     window.scrollTo(0, 0);
   }, []);
 
-  const sendChatMessage = useCallback((content: string) => {
+  const sendChatMessage = useCallback(async (content: string) => {
+    const timestamp = new Date().toLocaleString('zh-CN');
+    const userMessageId = `msg_${Date.now()}`;
+    const aiMessageId = `msg_${Date.now() + 1}`;
     const userMsg: ChatMessage = {
-      id: `msg_${Date.now()}`,
+      id: userMessageId,
       role: 'user',
       content,
-      timestamp: new Date().toLocaleString('zh-CN'),
+      timestamp,
     };
-    setChatMessages(prev => [...prev, userMsg]);
+    const aiMsg: ChatMessage = {
+      id: aiMessageId,
+      role: 'ai',
+      content: '',
+      timestamp,
+      metadata: { source: '沈羽婷 AI 分身' },
+    };
+
+    setChatMessages(prev => [...prev, userMsg, aiMsg]);
     setIsAiTyping(true);
 
-    // Simulate AI response after delay
-    setTimeout(() => {
-      const aiResponses: Record<string, string> = {
-        '患者说隐形矫正太贵了': '遇到价格异议时，千万不要直接反驳或者说"不贵"。我建议采用"先认同、再转化"的策略：\n\n1. **认同感受**："我理解您的考虑，矫正确实是一笔不小的投入。"\n2. **价值重塑**："不过您想一下，这一口整齐的牙齿会陪伴您几十年，平均每天才几块钱..."\n3. **对比引导**："您之前了解过的矫正方案报价大概是多少呢？"\n\n关键是通过提问了解患者的真实预算和顾虑点，而不是硬推。',
-        '患者说太贵了怎么回复': '价格异议处理三步法：\n\n1. **认同感受**："我完全理解，矫正确实需要一定的投入"\n2. **转化焦点**："不过我们可以换个角度想，这一口整齐的牙齿会陪伴您几十年..."\n3. **提问引导**："您之前了解的价格大概是多少呢？是什么让您觉得有差异？"\n\n切忌直接说"不贵"或立即降价，这会降低专业感和价值感。',
-        '如何挖掘患者真实需求': '需求挖掘的SPIN技巧：\n\n**S - 背景问题**："您对自己牙齿最不满意的是哪方面？"\n**P - 难点问题**："这个问题对您的日常生活有什么影响吗？"\n**I - 暗示问题**："如果这个问题一直不解决，长期来看会有什么后果？"\n**N - 需求-效益问题**："如果矫正后牙齿变整齐了，对您的工作/社交会有什么帮助？"\n\n通过层层递进的提问，让患者自己意识到矫正的必要性。',
-      };
+    let answer = '';
+    let renderedAnswer = '';
+    let pendingAnswer = '';
+    let renderHandle: number | null = null;
+    const streamRenderIntervalMs = 48;
 
-      let response = '这是一个很好的问题！基于《成交策略》课程的内容，我建议您：\n\n首先，要建立共情和信任，让患者感受到您是真心为他解决问题，而不是只想成交。\n\n其次，多用提问代替陈述，通过开放式问题引导患者表达真实想法。\n\n最后，记住"没有锁定的异议，就没有成交"——一定要确认并锁定患者的核心顾虑，然后针对性解决。\n\n您还想了解哪个方面的技巧呢？';
+    const renderAnswer = (nextAnswer: string) => {
+      if (nextAnswer === renderedAnswer) return;
+      renderedAnswer = nextAnswer;
+      setChatMessages(prev => prev.map(msg => (
+        msg.id === aiMessageId ? { ...msg, content: nextAnswer } : msg
+      )));
+    };
 
-      for (const [key, val] of Object.entries(aiResponses)) {
-        if (content.includes(key) || key.includes(content.slice(0, 6))) {
-          response = val;
-          break;
-        }
+    const flushPendingAnswer = () => {
+      renderHandle = null;
+      renderAnswer(pendingAnswer);
+    };
+
+    const scheduleAnswerRender = () => {
+      if (renderHandle !== null) return;
+      renderHandle = window.setTimeout(flushPendingAnswer, streamRenderIntervalMs);
+    };
+
+    const cancelScheduledRender = () => {
+      if (renderHandle === null) return;
+      window.clearTimeout(renderHandle);
+      renderHandle = null;
+    };
+
+    try {
+      await streamCozeChatAnswer(content, {
+        onDelta: (delta) => {
+          answer += delta;
+          pendingAnswer = answer;
+          scheduleAnswerRender();
+        },
+      });
+
+      cancelScheduledRender();
+      renderAnswer(answer);
+
+      if (!answer.trim()) {
+        setChatMessages(prev => prev.map(msg => (
+          msg.id === aiMessageId
+            ? { ...msg, content: '我暂时没有收到有效回复，请稍后再试。' }
+            : msg
+        )));
       }
-
-      const aiMsg: ChatMessage = {
-        id: `msg_${Date.now() + 1}`,
-        role: 'ai',
-        content: response,
-        timestamp: new Date().toLocaleString('zh-CN'),
-        metadata: { source: '《成交策略》相关课程' },
-      };
-      setChatMessages(prev => [...prev, aiMsg]);
+    } catch (error) {
+      cancelScheduledRender();
+      const message = error instanceof Error ? error.message : 'AI 服务请求失败，请稍后再试。';
+      setChatMessages(prev => prev.map(msg => (
+        msg.id === aiMessageId
+          ? { ...msg, content: message }
+          : msg
+      )));
+      showToast(message, 'error');
+    } finally {
       setIsAiTyping(false);
-    }, 1500);
-  }, []);
+    }
+  }, [showToast]);
 
   const addCreditTransaction = useCallback((tx: CreditTransaction) => {
     setCreditTransactions(prev => [tx, ...prev]);
