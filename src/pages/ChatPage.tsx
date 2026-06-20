@@ -40,7 +40,7 @@ export default function ChatPage() {
         </div>
         <div className="flex-1">
           <p className="text-sm font-semibold text-gray-800">沈羽婷的AI分身</p>
-          <p className="text-[10px] text-gray-500">基于《成交策略》课程训练</p>
+          <p className="text-[10px] text-gray-500">专注咨询师能力训练与提升</p>
         </div>
         <div className="text-xs text-gray-400 flex items-center gap-1">
           <Clock size={12} />

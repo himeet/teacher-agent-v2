@@ -116,7 +116,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       role: 'ai',
       content: '',
       timestamp,
-      metadata: { source: '沈羽婷 AI 分身' },
+      metadata: { source: '来源：沈雨婷线下成交课程' },
     };
 
     setChatMessages(prev => [...prev, userMsg, aiMsg]);
